@@ -3,12 +3,10 @@ import asyncio
 import httpx
 import xml.etree.ElementTree as ET
 from datetime import datetime
-from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from telegram import Bot
 
 TELEGRAM_TOKEN = os.environ["TELEGRAM_TOKEN"]
 CHAT_ID = os.environ["CHAT_ID"]
-SEND_HOUR = int(os.environ.get("SEND_HOUR", "6"))
 
 CATEGORIES = [
     {
@@ -62,7 +60,6 @@ async def fetch_rss(url: str) -> list[dict]:
     ns = {"atom": "http://www.w3.org/2005/Atom"}
     items = []
 
-    # RSS 2.0
     for item in root.findall(".//item")[:3]:
         title = item.findtext("title", "").strip()
         desc  = item.findtext("description", "").strip()
@@ -70,7 +67,6 @@ async def fetch_rss(url: str) -> list[dict]:
         if title:
             items.append({"title": title, "desc": desc[:120] if desc else "", "link": link})
 
-    # Atom
     if not items:
         for entry in root.findall(".//atom:entry", ns)[:3]:
             title = entry.findtext("atom:title", namespaces=ns, default="").strip()
@@ -81,7 +77,6 @@ async def fetch_rss(url: str) -> list[dict]:
                 items.append({"title": title, "desc": summary[:120], "link": link})
 
     return items
-
 
 async def build_category_message(cat: dict) -> str:
     all_items = []
@@ -108,8 +103,7 @@ async def build_category_message(cat: dict) -> str:
 
     return "\n".join(lines).strip()
 
-
-async def send_morning_news():
+async def main():
     bot = Bot(token=TELEGRAM_TOKEN)
     today = datetime.now().strftime("%d %B %Y")
 
@@ -121,28 +115,19 @@ async def send_morning_news():
 
     for cat in CATEGORIES:
         msg = await build_category_message(cat)
-        await bot.send_message(chat_id=CHAT_ID, text=msg, parse_mode="Markdown",
-                               disable_web_page_preview=True)
+        await bot.send_message(
+            chat_id=CHAT_ID,
+            text=msg,
+            parse_mode="Markdown",
+            disable_web_page_preview=True,
+        )
         await asyncio.sleep(1)
 
     await bot.send_message(
         chat_id=CHAT_ID,
         text="━━━━━━━━━━━━━━━━━━━━\n✅ ข่าวครบแล้วครับ มีวันที่ดีนะครับ! 😊",
     )
-    print(f"[{datetime.now()}] ส่งข่าวเสร็จแล้ว")
-
-
-async def main():
-    print(f"Bot เริ่มทำงาน — จะส่งข่าวทุกวันตอน {SEND_HOUR}:00 น.")
-    scheduler = AsyncIOScheduler(timezone="Asia/Bangkok")
-    scheduler.add_job(send_morning_news, "cron", hour=SEND_HOUR, minute=0)
-    scheduler.start()
-
-    await send_morning_news()
-
-    while True:
-        await asyncio.sleep(3600)
-
+    print("ส่งข่าวเสร็จแล้วครับ!")
 
 if __name__ == "__main__":
     asyncio.run(main())
